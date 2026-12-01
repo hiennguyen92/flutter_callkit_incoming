@@ -264,6 +264,10 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
             "${context.packageName}.${CallkitConstants.ACTION_CALL_ACCEPT}" -> {
                 try {
                     driveTelecomConnection(context, data, CallkitConstants.ACTION_CALL_ACCEPT)
+                    // Also answered from Telecom (headset, car, watch), which
+                    // never passes TransparentActivity: stop the ring now, not
+                    // when the foreground service gets round to it.
+                    FlutterCallkitIncomingPlugin.getInstance()?.getCallkitSoundPlayerManager()?.stop()
                     FlutterCallkitIncomingPlugin.notifyEventCallbacks(CallkitEventCallback.CallEvent.ACCEPT, data)
                     // start service and show ongoing call when call is accepted
                     CallkitNotificationService.startServiceWithAction(
