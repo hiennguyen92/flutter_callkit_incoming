@@ -429,6 +429,27 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
                     reply.success(callkitNotificationManager?.canUseFullScreenIntent() ?: true)
                 }
 
+                "isSystemCallLogSupported" -> {
+                    reply.success(InAppCallManager.isSystemCallLogSupported())
+                }
+
+                // Saved first, so the next registration uses it whatever happens
+                // here. During a call the account is registered again when the
+                // last call ends.
+                "setSystemCallLogEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") == true
+                    setSystemCallLogEnabled(context, enabled)
+                    val applied = when {
+                        context == null || !InAppCallManager.isSystemCallLogSupported() -> false
+                        CallkitConnection.activeCount() > 0 -> {
+                            InAppCallManager.deferRegistration()
+                            false
+                        }
+                        else -> InAppCallManager(requireNotNull(context)).registerPhoneAccount()
+                    }
+                    reply.success(applied)
+                }
+
                 // EDIT - clear the incoming notification/ring (after accept/decline/timeout)
                 "hideCallkitIncoming" -> {
                     val data = Data(call.arguments() ?: HashMap())
