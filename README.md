@@ -272,6 +272,10 @@ await FlutterCallkitIncoming.startCall(params);
 // End specific call
 await FlutterCallkitIncoming.endCall(this._currentUuid);
 
+// Android only: the caller hung up before the call was answered.
+// Ends the call as missed (event ACTION_CALL_TIMEOUT, missed-call notification).
+await FlutterCallkitIncoming.missCall(this._currentUuid);
+
 // End all calls
 await FlutterCallkitIncoming.endAllCalls();
 ```
