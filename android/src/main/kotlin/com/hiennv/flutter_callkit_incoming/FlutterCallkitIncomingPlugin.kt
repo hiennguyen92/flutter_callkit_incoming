@@ -357,6 +357,32 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
                     reply.success(true)
                 }
 
+                // The caller gave up before anyone answered. Ends the call like
+                // endCall, but as a timeout: Telecom records it as missed and the
+                // missed-call notification shows. endCall on an unanswered call
+                // goes through Decline instead.
+                "missCall" -> {
+                    val calls = getDataActiveCalls(context)
+                    val data = Data(call.arguments() ?: HashMap())
+                    val currentCall = calls.firstOrNull { it.id == data.id }
+                    if (currentCall != null && context != null) {
+                        context?.sendBroadcast(
+                            if (currentCall.isAccepted) {
+                                CallkitIncomingBroadcastReceiver.getIntentEnded(
+                                    requireNotNull(context),
+                                    currentCall.toBundle()
+                                )
+                            } else {
+                                CallkitIncomingBroadcastReceiver.getIntentTimeout(
+                                    requireNotNull(context),
+                                    currentCall.toBundle()
+                                )
+                            }
+                        )
+                    }
+                    reply.success(true)
+                }
+
                 "callConnected" -> {
                     val calls = getDataActiveCalls(context)
                     val data = Data(call.arguments() ?: HashMap())

@@ -170,6 +170,15 @@ class FlutterCallkitIncoming {
     await _channel.invokeMethod("endCall", {'id': id});
   }
 
+  /// End an incoming call that the caller abandoned before it was answered.
+  /// On Android, the call ends as missed (ACTION_CALL_TIMEOUT): Telecom records
+  /// a missed call and the missed-call notification shows. A call that was
+  /// already accepted ends as with [endCall].
+  /// Android only. On iOS, use [endCall].
+  static Future<void> missCall(String id) async {
+    await _channel.invokeMethod("missCall", {'id': id});
+  }
+
   /// Set call has been connected successfully.
   /// On iOS, using Callkit(update a history into the Phone app).
   /// On Android, Nothing(only callback event listener).
