@@ -235,6 +235,10 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
         case "setAudioRoute":
             result(true)
             break
+        // Android only. On iOS, use IOSParams.includesCallsInRecents.
+        case "isSystemCallLogSupported", "setSystemCallLogEnabled":
+            result(false)
+            break
         default:
             result(FlutterMethodNotImplemented)
         }

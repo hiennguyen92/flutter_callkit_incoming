@@ -313,6 +313,7 @@ class CallkitConnection(
             Log.w(TAG, "setDisconnected failed: ${e.message}")
         }
         unregister(callId)
+        if (activeCount() == 0) InAppCallManager.registerIfPending(appContext)
         try {
             destroy()
         } catch (e: Exception) {

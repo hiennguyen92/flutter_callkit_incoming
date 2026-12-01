@@ -231,6 +231,24 @@ class FlutterCallkitIncoming {
     return await _channel.invokeMethod("canUseFullScreenIntent");
   }
 
+  /// Only Android: whether [setSystemCallLogEnabled] works on this device
+  /// (Android 9, API 28, and later). iOS: false.
+  static Future<bool> isSystemCallLogSupported() async {
+    return await _channel.invokeMethod("isSystemCallLogSupported") ?? false;
+  }
+
+  /// Only Android: show calls in the system call log (the phone app's call
+  /// history). Off by default. The value is saved on the device.
+  /// Returns true when the PhoneAccount was registered again with the new
+  /// value. During a call it returns false and the change applies when the
+  /// last call ends. Also false where [isSystemCallLogSupported] is false.
+  /// iOS: false; use `IOSParams.includesCallsInRecents`.
+  static Future<bool> setSystemCallLogEnabled(bool enabled) async {
+    return await _channel
+            .invokeMethod("setSystemCallLogEnabled", {'enabled': enabled}) ??
+        false;
+  }
+
   static CallEvent? _receiveCallEvent(dynamic data) {
     if (data is! Map) {
       return null;

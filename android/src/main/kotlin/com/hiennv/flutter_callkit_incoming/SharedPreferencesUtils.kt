@@ -112,3 +112,18 @@ fun getRawHandle(context: Context?, key: String): Int? {
     initInstance(context)
     return prefs?.getInt(key, 0)
 }
+
+// Missing means off: self-managed calls stay out of the system call log
+// unless the app opts in.
+fun isSystemCallLogEnabled(context: Context?): Boolean {
+    if (context == null) return false
+    initInstance(context)
+    return prefs?.getBoolean("SYSTEM_CALL_LOG_ENABLED", false) ?: false
+}
+
+fun setSystemCallLogEnabled(context: Context?, enabled: Boolean) {
+    if (context == null) return
+    initInstance(context)
+    editor?.putBoolean("SYSTEM_CALL_LOG_ENABLED", enabled)
+    editor?.commit()
+}
