@@ -27,7 +27,8 @@ import java.util.concurrent.ConcurrentHashMap
  *  1. [CallkitConnectionService.onCreateIncomingConnection] returns a
  *     ringing Connection instance.
  *  2. User taps Accept in our notification → plugin's BroadcastReceiver maps the
- *     broadcast to the matching connection via [find] and calls [setActive].
+ *     broadcast to the matching connection via [find]. [setActive] waits for
+ *     the app's `setCallConnected` (ACTION_CALL_CONNECTED, [markConnected]).
  *  3. User taps Decline / End → [setDisconnected] + [destroy] → unregister.
  *
  * Connection lookup uses a process-wide [ConcurrentHashMap] keyed by the call id
@@ -230,9 +231,21 @@ class CallkitConnection(
     // App → Telecom driving helpers (invoked by the plugin's BroadcastReceiver)
     // -------------------------------------------------------------------------
 
-    /** Mark the call as answered — user accepted via app notification. */
+    /**
+     * Mark the call as answered - user accepted via app notification.
+     *
+     * Not [setActive] here: the app has not connected the call yet, and on a
+     * cold start it needs several seconds for that. The app calls
+     * `setCallConnected` when its media connects, and [markConnected] sets
+     * the call active.
+     */
     fun markAccepted() {
         Log.d(TAG, "markAccepted id=$callId")
+    }
+
+    /** The app connected the call (`setCallConnected`): incoming or outgoing. */
+    fun markConnected() {
+        Log.d(TAG, "markConnected id=$callId")
         setActive()
     }
 

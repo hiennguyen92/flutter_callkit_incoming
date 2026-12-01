@@ -210,9 +210,10 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
         val conn = CallkitConnection.find(parsed.id) ?: return
         when (action) {
             CallkitConstants.ACTION_CALL_ACCEPT -> conn.markAccepted()
-            // Outgoing call answered by the remote side — drive the dialing
+            // The app connected the call: an accepted incoming call, or an
+            // outgoing call answered by the remote side. Drive the
             // connection to active so Telecom treats it as an ongoing call.
-            CallkitConstants.ACTION_CALL_CONNECTED -> conn.markAccepted()
+            CallkitConstants.ACTION_CALL_CONNECTED -> conn.markConnected()
             CallkitConstants.ACTION_CALL_DECLINE -> conn.markDeclined(context)
             CallkitConstants.ACTION_CALL_ENDED -> conn.markEnded()
             CallkitConstants.ACTION_CALL_TIMEOUT -> conn.markMissed()
