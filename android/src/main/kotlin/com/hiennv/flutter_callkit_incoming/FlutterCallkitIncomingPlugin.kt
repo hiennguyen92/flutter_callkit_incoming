@@ -48,8 +48,12 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
         private val eventHandlers = mutableMapOf<BinaryMessenger, EventCallbackHandler>()
         private val eventCallbacks = mutableListOf<WeakReference<CallkitEventCallback>>()
 
-        fun sendEvent(event: String, body: Map<String, Any?>) {
-            send(event, body)
+        fun sendEvent(
+            event: String,
+            body: Map<String, Any?>,
+            onComplete: (() -> Unit)? = null,
+        ) {
+            send(event, body, onComplete)
         }
 
         fun sendEventCustom(event: String, body: Map<String, Any>) {
@@ -77,14 +81,24 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
          * Send event to Flutter UI if there are active handlers, otherwise send to background
          * executor if registered.
          */
-        private fun send(event: String, body: Map<String, Any?>) {
+        private fun send(
+            event: String,
+            body: Map<String, Any?>,
+            onComplete: (() -> Unit)? = null,
+        ) {
             val uiHandlers = eventHandlers.values.filter { it.hasListener() }
             if (uiHandlers.isNotEmpty()) {
                 Log.d(TAG, "Sending UI event: $event")
-                uiHandlers.forEach { it.send(event, body) }
+                try {
+                    uiHandlers.forEach { it.send(event, body) }
+                } finally {
+                    onComplete?.invoke()
+                }
             } else if (CallkitBackgroundExecutor.registered) {
                 Log.d(TAG, "Sending background event: $event (no UI handlers)")
-                CallkitBackgroundExecutor.send(event, body)
+                CallkitBackgroundExecutor.send(event, body, onComplete)
+            } else {
+                onComplete?.invoke()
             }
         }
 
