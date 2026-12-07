@@ -53,11 +53,18 @@ object CallkitBackgroundExecutor {
         Log.d(TAG, "Background engine started")
     }
 
-    fun send(event: String, body: Map<String, Any?>) {
+    fun send(event: String, body: Map<String, Any?>, onComplete: (() -> Unit)? = null) {
         if (backgroundFlutterEngine == null) {
             Log.e(TAG, "Background engine not started, cannot send event: $event")
+            onComplete?.invoke()
             return
         }
-        backgroundChannel!!.invokeMethod(event, body)
+        backgroundChannel!!.invokeMethod(event, body, onComplete?.let { completion ->
+            object : MethodChannel.Result {
+                override fun success(result: Any?) = completion()
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = completion()
+                override fun notImplemented() = completion()
+            }
+        })
     }
 }

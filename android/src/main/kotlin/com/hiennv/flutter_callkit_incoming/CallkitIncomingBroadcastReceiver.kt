@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
 
@@ -280,14 +281,32 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
             }
 
             "${context.packageName}.${CallkitConstants.ACTION_CALL_DECLINE}" -> {
+                val pendingResult = goAsync()
+                val pendingResultFinished = AtomicBoolean(false)
+                val finishPendingResult = {
+                    if (pendingResultFinished.compareAndSet(false, true)) {
+                        pendingResult.finish()
+                    }
+                }
                 try {
                     driveTelecomConnection(context, data, CallkitConstants.ACTION_CALL_DECLINE)
                     FlutterCallkitIncomingPlugin.notifyEventCallbacks(CallkitEventCallback.CallEvent.DECLINE, data)
                     // clear notification
                     getCallkitNotificationManager()?.clearIncomingNotification(data, false)
-                    sendEventFlutter(CallkitConstants.ACTION_CALL_DECLINE, data)
+                    val callbackHandle = getPluginCallbackHandle(context)
+                    if (callbackHandle == null || callbackHandle == 0L) {
+                        Log.e(TAG, "CallKit background callback is not registered")
+                    } else {
+                        CallkitBackgroundExecutor.start(context, callbackHandle)
+                    }
+                    sendEventFlutter(
+                        CallkitConstants.ACTION_CALL_DECLINE,
+                        data,
+                        finishPendingResult
+                    )
                     removeCall(context, Data.fromBundle(data))
                 } catch (error: Exception) {
+                    finishPendingResult()
                     Log.e(TAG, null, error)
                 }
             }
@@ -346,8 +365,15 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun sendEventFlutter(event: String, data: Bundle) {
-        if (silenceEvents) return
+    private fun sendEventFlutter(
+        event: String,
+        data: Bundle,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        if (silenceEvents) {
+            onComplete?.invoke()
+            return
+        }
 
         val android = mapOf(
             "isCustomNotification" to data.getBoolean(
@@ -408,6 +434,6 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
             "callingNotification" to callingNotification,
             "android" to android
         )
-        FlutterCallkitIncomingPlugin.sendEvent(event, forwardData)
+        FlutterCallkitIncomingPlugin.sendEvent(event, forwardData, onComplete)
     }
 }
