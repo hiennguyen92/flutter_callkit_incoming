@@ -537,7 +537,9 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
     }
     
     func createConfiguration(_ data: Data) -> CXProviderConfiguration {
-        let configuration = CXProviderConfiguration(localizedName: data.appName)
+        // `init(localizedName:)` is deprecated since iOS 14 ("No longer supported"):
+        // the provider name is no longer configurable. The minimum deployment target is iOS 15.
+        let configuration = CXProviderConfiguration()
         configuration.supportsVideo = data.supportsVideo
         configuration.maximumCallGroups = data.maximumCallGroups
         configuration.maximumCallsPerCallGroup = data.maximumCallsPerCallGroup
@@ -575,10 +577,17 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
         if data?.configureAudioSession != false {
             let session = AVAudioSession.sharedInstance()
             do{
+                // `.allowBluetooth` was renamed `.allowBluetoothHFP` in the iOS 26 SDK
+                // (Swift 6.2 / Xcode 26); both have the raw value 0x4.
+                #if compiler(>=6.2)
+                let bluetoothHFP: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+                #else
+                let bluetoothHFP: AVAudioSession.CategoryOptions = .allowBluetooth
+                #endif
                 try session.setCategory(AVAudioSession.Category.playAndRecord, options: [
                     .allowBluetoothA2DP,
                     .duckOthers,
-                    .allowBluetooth,
+                    bluetoothHFP,
                 ])
                 
                 try session.setMode(self.getAudioSessionMode(data?.audioSessionMode))

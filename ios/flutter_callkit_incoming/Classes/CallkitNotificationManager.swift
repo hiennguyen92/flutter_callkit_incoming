@@ -26,7 +26,18 @@ public class CallkitNotificationManager: NSObject {
     public func userNotificationCenter(_ center: UNUserNotificationCenter,
                                        willPresent notification: UNNotification,
                                        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.alert, .sound, .badge])
+        // `.alert` is deprecated since iOS 14; `.banner` + `.list` is its documented replacement.
+        completionHandler([.banner, .list, .sound, .badge])
+    }
+    
+    /// The key window of the foreground-active window scene, falling back to the
+    /// first connected window scene that has one. `UIApplication.keyWindow` is
+    /// deprecated since iOS 13 because it is ambiguous with multiple scenes.
+    private static func keyWindow() -> UIWindow? {
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = windowScenes.first { $0.activationState == .foregroundActive }
+            ?? windowScenes.first { $0.keyWindow != nil }
+        return scene?.keyWindow
     }
     
     public func addNotificationCategory(_ nameCallbackAction: String) {
@@ -67,7 +78,7 @@ public class CallkitNotificationManager: NSObject {
                             }
                         }
                     })
-                    UIApplication.shared.keyWindow?.rootViewController?.present(alert, animated: true)
+                    CallkitNotificationManager.keyWindow()?.rootViewController?.present(alert, animated: true)
                 }
                 
             case .denied:
@@ -82,7 +93,7 @@ public class CallkitNotificationManager: NSObject {
                             UIApplication.shared.open(settingsUrl)
                         }
                     })
-                    UIApplication.shared.keyWindow?.rootViewController?.present(alert, animated: true)
+                    CallkitNotificationManager.keyWindow()?.rootViewController?.present(alert, animated: true)
                 }
                 
             case .authorized, .provisional, .ephemeral:
