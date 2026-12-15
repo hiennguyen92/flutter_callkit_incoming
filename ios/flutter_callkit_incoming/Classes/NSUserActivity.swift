@@ -13,7 +13,7 @@ extension NSUserActivity: StartCallConvertible {
     public var handle: String? {
         guard
           let interaction = interaction,
-          let startCallIntent = interaction.intent as? SupportedStartCallIntent,
+          let startCallIntent = interaction.intent as? INStartCallIntent,
           let contact = startCallIntent.contacts?.first
         else {
             return nil
@@ -25,12 +25,19 @@ extension NSUserActivity: StartCallConvertible {
     public var isVideo: Bool? {
         guard
           let interaction = interaction,
-          let startCallIntent = interaction.intent as? SupportedStartCallIntent
+          let startCallIntent = interaction.intent as? INStartCallIntent
         else {
             return nil
         }
 
-        return startCallIntent is INStartVideoCallIntent
+        switch startCallIntent.callCapability {
+        case .videoCall:
+            return true
+        case .audioCall:
+            return false
+        default:
+            return nil
+        }
     }
     
 }
@@ -49,10 +56,3 @@ extension StartCallConvertible {
 
 }
 
-
-protocol SupportedStartCallIntent {
-    var contacts: [INPerson]? { get }
-}
-
-extension INStartAudioCallIntent: SupportedStartCallIntent {}
-extension INStartVideoCallIntent: SupportedStartCallIntent {}
