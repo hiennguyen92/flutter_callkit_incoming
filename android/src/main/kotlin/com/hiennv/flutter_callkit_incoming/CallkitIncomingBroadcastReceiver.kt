@@ -287,6 +287,7 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                     getCallkitNotificationManager()?.clearIncomingNotification(data, false)
                     sendEventFlutter(CallkitConstants.ACTION_CALL_DECLINE, data)
                     removeCall(context, Data.fromBundle(data))
+                    forgetCallerName(data)
                 } catch (error: Exception) {
                     Log.e(TAG, null, error)
                 }
@@ -301,6 +302,7 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                     CallkitNotificationService.stopService(context)
                     sendEventFlutter(CallkitConstants.ACTION_CALL_ENDED, data)
                     removeCall(context, Data.fromBundle(data))
+                    forgetCallerName(data)
                 } catch (error: Exception) {
                     Log.e(TAG, null, error)
                 }
@@ -315,6 +317,7 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                     notificationManager?.showMissCallNotification(data)
                     sendEventFlutter(CallkitConstants.ACTION_CALL_TIMEOUT, data)
                     removeCall(context, Data.fromBundle(data))
+                    forgetCallerName(data)
                 } catch (error: Exception) {
                     Log.e(TAG, null, error)
                 }
@@ -344,6 +347,14 @@ class CallkitIncomingBroadcastReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    /** The call ended: drop the name set with updateCallerName and its notification tracking. */
+    private fun forgetCallerName(data: Bundle) {
+        val id = data.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") ?: ""
+        if (id.isEmpty()) return
+        CallerDisplayNames.remove(id)
+        getCallkitNotificationManager()?.forgetCall(id)
     }
 
     private fun sendEventFlutter(event: String, data: Bundle) {

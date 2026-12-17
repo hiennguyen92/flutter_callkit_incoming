@@ -49,6 +49,9 @@ class CallkitNotificationManager(
 
         const val EXTRA_TIME_START_CALL = "EXTRA_TIME_START_CALL"
 
+        /** When the ongoing notification first showed the call as connected; a redraw keeps it. */
+        const val EXTRA_TIME_CONNECTED_CALL = "EXTRA_TIME_CONNECTED_CALL"
+
         const val NOTIFICATION_CHANNEL_ID_INCOMING = "callkit_incoming_channel_id_v2"
         private const val LEGACY_NOTIFICATION_CHANNEL_ID_INCOMING = "callkit_incoming_channel_id"
         const val NOTIFICATION_CHANNEL_ID_ONGOING = "callkit_ongoing_channel_id"
@@ -85,6 +88,12 @@ class CallkitNotificationManager(
 
     private var targetOnGoingAvatarDefault: SafeTarget? = null
     private var targetOnGoingAvatarCustom: SafeTarget? = null
+
+    // The bundles of the incoming and ongoing notifications on screen, so
+    // refreshCallerName can redraw them with a name set by updateCallerName.
+    private var shownIncomingData: Bundle? = null
+    private var shownOngoingData: Bundle? = null
+    private var shownOngoingConnected: Boolean? = null
 
 
     @SuppressLint("MissingPermission")
@@ -182,7 +191,19 @@ class CallkitNotificationManager(
 
     @SuppressLint("MissingPermission")
     fun getIncomingNotification(data: Bundle): CallkitNotification? {
-        data.putLong(EXTRA_TIME_START_CALL, System.currentTimeMillis())
+        // A redraw (refreshCallerName) keeps the time the call started
+        // ringing, so the ring timeout does not restart.
+        val now = System.currentTimeMillis()
+        if (!data.containsKey(EXTRA_TIME_START_CALL)) {
+            data.putLong(EXTRA_TIME_START_CALL, now)
+        }
+        val startedAt = data.getLong(EXTRA_TIME_START_CALL, now)
+        val ringDuration = data.getLong(CallkitConstants.EXTRA_CALLKIT_DURATION, 0L)
+        val ringRemaining = if (ringDuration > 0L) {
+            maxOf(1L, ringDuration - (now - startedAt))
+        } else {
+            0L
+        }
 
         val notificationId =
             data.getString(CallkitConstants.EXTRA_CALLKIT_ID, "callkit_incoming").hashCode()
@@ -198,12 +219,8 @@ class CallkitNotificationManager(
         notificationBuilder?.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         notificationBuilder?.setOngoing(true)
         notificationBuilder?.setAutoCancel(false)
-        notificationBuilder?.setWhen(System.currentTimeMillis())
-        notificationBuilder?.setTimeoutAfter(
-            data.getLong(
-                CallkitConstants.EXTRA_CALLKIT_DURATION, 0L
-            )
-        )
+        notificationBuilder?.setWhen(startedAt)
+        notificationBuilder?.setTimeoutAfter(ringRemaining)
         notificationBuilder?.setOnlyAlertOnce(true)
         notificationBuilder?.setSound(null)
         notificationBuilder?.setFullScreenIntent(
@@ -231,7 +248,7 @@ class CallkitNotificationManager(
         if (isCustomNotification) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
 
-                val caller = data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                val caller = CallerDisplayNames.resolve(data)
                 val person = Person.Builder().setName(caller).setImportant(
                     data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_IMPORTANT, true)
                 ).setBot(data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_BOT, false)).build()
@@ -324,7 +341,7 @@ class CallkitNotificationManager(
                     targetInComingAvatarDefault
                 )
             }
-            val caller = data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+            val caller = CallerDisplayNames.resolve(data)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val person = Person.Builder().setName(caller).setImportant(
                     data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_IMPORTANT, true)
@@ -364,7 +381,7 @@ class CallkitNotificationManager(
         notificationId: Int, remoteViews: RemoteViews, data: Bundle
     ) {
         remoteViews.setTextViewText(
-            R.id.tvNameCaller, data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+            R.id.tvNameCaller, CallerDisplayNames.resolve(data)
         )
         val isShowCallID = data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_SHOW_CALL_ID, false)
         if (isShowCallID) {
@@ -461,10 +478,10 @@ class CallkitNotificationManager(
             notificationMissingSmallViews =
                 RemoteViews(context.packageName, R.layout.layout_custom_miss_small_notification)
             notificationMissingViews?.setTextViewText(
-                R.id.tvNameCaller, data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                R.id.tvNameCaller, CallerDisplayNames.resolve(data)
             )
             notificationMissingSmallViews?.setTextViewText(
-                R.id.tvNameCaller, data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                R.id.tvNameCaller, CallerDisplayNames.resolve(data)
             )
             notificationMissingSmallViews?.setTextViewText(
                 R.id.tvTime, getSystemFormattedTime(context)
@@ -521,9 +538,7 @@ class CallkitNotificationManager(
             notificationMissingBuilder?.setCustomBigContentView(notificationMissingViews)
         } else {
             notificationMissingBuilder?.setContentTitle(
-                data.getString(
-                    CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, ""
-                )
+                CallerDisplayNames.resolve(data)
             )
             notificationMissingBuilder?.setContentText(
                 data.getString(
@@ -602,6 +617,10 @@ class CallkitNotificationManager(
             data.getString(CallkitConstants.EXTRA_CALLKIT_ID, "callkit_incoming")
         ).hashCode()
 
+        // Remember what is on screen so refreshCallerName can redraw it.
+        shownOngoingData = data
+        shownOngoingConnected = isConnected
+
         notificationOngoingBuilder = NotificationCompat.Builder(
             context, NOTIFICATION_CHANNEL_ID_ONGOING
         )
@@ -633,7 +652,7 @@ class CallkitNotificationManager(
         if (isCustomNotification) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
 
-                val caller = data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                val caller = CallerDisplayNames.resolve(data)
                 val person = Person.Builder().setName(caller).setImportant(
                     data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_IMPORTANT, true)
                 ).setBot(data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_BOT, false)).build()
@@ -688,11 +707,11 @@ class CallkitNotificationManager(
 
                 notificationOngoingViews?.setTextViewText(
                     R.id.tvNameCaller,
-                    data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                    CallerDisplayNames.resolve(data)
                 )
                 notificationOngoingSmallViews?.setTextViewText(
                     R.id.tvNameCaller,
-                    data.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+                    CallerDisplayNames.resolve(data)
                 )
                 val isShowCallID =
                     data.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_SHOW_CALL_ID, false)
@@ -752,9 +771,7 @@ class CallkitNotificationManager(
             }
         } else {
             notificationOngoingBuilder?.setContentTitle(
-                data.getString(
-                    CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, ""
-                )
+                CallerDisplayNames.resolve(data)
             )
             notificationOngoingBuilder?.setContentText(
                 data.getString(
@@ -804,7 +821,13 @@ class CallkitNotificationManager(
             Notification.PRIORITY_HIGH
         }
         if (isConnected == true) {
-            notificationOngoingBuilder?.setWhen(System.currentTimeMillis())
+            // A redraw keeps the chronometer's start.
+            if (!data.containsKey(EXTRA_TIME_CONNECTED_CALL)) {
+                data.putLong(EXTRA_TIME_CONNECTED_CALL, System.currentTimeMillis())
+            }
+            notificationOngoingBuilder?.setWhen(
+                data.getLong(EXTRA_TIME_CONNECTED_CALL, System.currentTimeMillis())
+            )
             notificationOngoingBuilder?.setUsesChronometer(true)
         } else {
             notificationOngoingBuilder?.setUsesChronometer(false)
@@ -840,6 +863,10 @@ class CallkitNotificationManager(
         // End Signify modification
 
         callkitSoundPlayerManager?.stop()
+        val clearedId = data.getString(CallkitConstants.EXTRA_CALLKIT_ID, "")
+        if (shownIncomingData?.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") == clearedId) {
+            shownIncomingData = null
+        }
 
         context.sendBroadcast(CallkitIncomingActivity.getIntentEnded(context, isAccepted))
         val notificationId =
@@ -1028,6 +1055,7 @@ class CallkitNotificationManager(
     @SuppressLint("MissingPermission")
     fun showIncomingNotification(data: Bundle) {
         val callkitNotification = getIncomingNotification(data)
+        shownIncomingData = data
         if (incomingChannelEnabled()) {
             callkitSoundPlayerManager?.play(data)
             // Start Signify modification
@@ -1054,6 +1082,53 @@ class CallkitNotificationManager(
             )
         }
         callkitSoundPlayerManager?.stop()
+    }
+
+    /**
+     * Redraws the notification of call [callId] (incoming while it rings,
+     * ongoing once answered) with the name set by updateCallerName. Silent:
+     * setOnlyAlertOnce, and the ring timeout and the chronometer keep their
+     * start. Only a call still in the active call list is redrawn, so a name
+     * that arrives after the call ended posts nothing.
+     */
+    @SuppressLint("MissingPermission")
+    fun refreshCallerName(callId: String) {
+        if (callId.isEmpty()) return
+        if (getDataActiveCalls(context).none { it.id == callId }) return
+        val incoming = shownIncomingData
+        if (incoming != null &&
+            incoming.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") == callId
+        ) {
+            getIncomingNotification(incoming)?.let {
+                getNotificationManager().notify(it.id, it.notification)
+            }
+        }
+        val ongoing = shownOngoingData
+        if (ongoing != null &&
+            ongoing.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") == callId
+        ) {
+            getOnGoingCallNotification(ongoing, shownOngoingConnected)?.let {
+                getNotificationManager().notify(it.id, it.notification)
+            }
+        }
+    }
+
+    /** Stops tracking the notifications of an ended call. */
+    fun forgetCall(callId: String) {
+        if (shownIncomingData?.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") == callId) {
+            shownIncomingData = null
+        }
+        if (shownOngoingData?.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") == callId) {
+            shownOngoingData = null
+            shownOngoingConnected = null
+        }
+    }
+
+    /** Stops tracking every call notification. */
+    fun forgetAllCalls() {
+        shownIncomingData = null
+        shownOngoingData = null
+        shownOngoingConnected = null
     }
 
 

@@ -11,6 +11,7 @@ import 'entities/entities.dart';
 /// * showCallkitIncoming(dynamic)
 /// * startCall(dynamic)
 /// * endCall(dynamic)
+/// * updateCallerName(String, String)
 /// * endAllCalls()
 /// * callConnected(dynamic)
 
@@ -168,6 +169,21 @@ class FlutterCallkitIncoming {
   /// On Android, Nothing(only callback event listener).
   static Future<void> endCall(String id) async {
     await _channel.invokeMethod("endCall", {'id': id});
+  }
+
+  /// Change the caller name the system call UI shows for call [id] after it
+  /// was raised, while it rings or is ongoing (for example, a call shown
+  /// from a push without a name, named once the app knows the caller).
+  /// On iOS: a CXCallUpdate with only localizedCallerName set; the handle
+  /// stays the one reported with the call. Ids that are not UUIDs, and calls
+  /// the provider does not hold, are ignored.
+  /// On Android: the self-managed Telecom Connection's caller display name,
+  /// the incoming / ongoing call notification and the full-screen incoming
+  /// screen. The name is kept in memory only (not in the stored call list)
+  /// and dropped when the call ends.
+  static Future<void> updateCallerName(String id, String nameCaller) async {
+    await _channel.invokeMethod(
+        "updateCallerName", {'id': id, 'nameCaller': nameCaller});
   }
 
   /// Set call has been connected successfully.
