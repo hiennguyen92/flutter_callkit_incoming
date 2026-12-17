@@ -83,6 +83,16 @@ class CallkitIncomingActivity : Activity() {
 
     private var endedCallkitIncomingBroadcastReceiver = EndedCallkitIncomingBroadcastReceiver()
 
+    // The call this screen shows, and the in-process listener that redraws
+    // the caller name when the app renames the call (updateCallerName).
+    // In-process on purpose: a broadcast would hand the name to other apps.
+    private var shownCallId: String = ""
+    private val callerNameListener: (String) -> Unit = { callId ->
+        if (callId == shownCallId && !isFinishing) {
+            CallerDisplayNames.get(callId)?.let { tvNameCaller.text = it }
+        }
+    }
+
     private var wakeLock: PowerManager.WakeLock? = null
 
     private lateinit var ivBackground: ImageView
@@ -121,6 +131,7 @@ class CallkitIncomingActivity : Activity() {
         setContentView(R.layout.activity_callkit_incoming)
         initView()
         incomingData(intent)
+        CallerDisplayNames.addListener(callerNameListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
                 endedCallkitIncomingBroadcastReceiver,
@@ -208,7 +219,8 @@ class CallkitIncomingActivity : Activity() {
 
         val textColor = data?.getString(CallkitConstants.EXTRA_CALLKIT_TEXT_COLOR, "#ffffff")
         val isShowCallID = data?.getBoolean(CallkitConstants.EXTRA_CALLKIT_IS_SHOW_CALL_ID, false)
-        tvNameCaller.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_NAME_CALLER, "")
+        shownCallId = data?.getString(CallkitConstants.EXTRA_CALLKIT_ID, "") ?: ""
+        tvNameCaller.text = CallerDisplayNames.resolve(data)
         tvNumber.text = data?.getString(CallkitConstants.EXTRA_CALLKIT_HANDLE, "")
         tvNumber.visibility = if (isShowCallID == true) View.VISIBLE else View.INVISIBLE
 
@@ -404,6 +416,7 @@ class CallkitIncomingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        CallerDisplayNames.removeListener(callerNameListener)
         releaseWakeLock()
         try {
             unregisterReceiver(endedCallkitIncomingBroadcastReceiver)

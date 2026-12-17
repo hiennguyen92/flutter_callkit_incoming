@@ -59,8 +59,11 @@ class CallkitConnectionService : ConnectionService() {
         Log.d(TAG, "onCreateIncomingConnection id=$callId caller=${data.nameCaller}")
 
         val connection = CallkitConnection(applicationContext, callId, callBundle).apply {
-            if (data.nameCaller.isNotEmpty()) {
-                setCallerDisplayName(data.nameCaller, TelecomManager.PRESENTATION_ALLOWED)
+            // A name set with updateCallerName wins over the bundle's: the
+            // update may land before Telecom asks for this Connection.
+            val callerName = CallerDisplayNames.resolve(callBundle)
+            if (callerName.isNotEmpty()) {
+                setCallerDisplayName(callerName, TelecomManager.PRESENTATION_ALLOWED)
             }
             val handle = data.handle.ifEmpty { callId }
             setAddress(
@@ -99,8 +102,9 @@ class CallkitConnectionService : ConnectionService() {
         Log.d(TAG, "onCreateOutgoingConnection id=$callId callee=${data.nameCaller}")
 
         val connection = CallkitConnection(applicationContext, callId, callBundle).apply {
-            if (data.nameCaller.isNotEmpty()) {
-                setCallerDisplayName(data.nameCaller, TelecomManager.PRESENTATION_ALLOWED)
+            val calleeName = CallerDisplayNames.resolve(callBundle)
+            if (calleeName.isNotEmpty()) {
+                setCallerDisplayName(calleeName, TelecomManager.PRESENTATION_ALLOWED)
             }
             val handle = data.handle.ifEmpty { callId }
             setAddress(

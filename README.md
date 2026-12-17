@@ -299,6 +299,16 @@ await FlutterCallkitIncoming.setCallConnected(this._currentUuid);
 
 > **Note:** After the call is ACCEPT or startCall, please call this function. Normally it should be called when WebRTC/P2P is established.
 
+#### Update Caller Name
+
+Change the caller name of a call that is already shown, ringing or ongoing (for example, a call shown from a VoIP push without a name, named once the app knows the caller):
+
+```dart
+await FlutterCallkitIncoming.updateCallerName(this._currentUuid, 'Alice');
+```
+
+iOS: updates the CallKit call (only the name; the handle is unchanged). Android: updates the Telecom connection, the call notification and the incoming call screen. The name is kept in memory only and dropped when the call ends.
+
 #### Get Device Push Token VoIP
 
 iOS: returns deviceToken, Android: returns none

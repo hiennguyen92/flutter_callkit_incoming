@@ -218,7 +218,34 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
         )
     }
 
+    /**
+     * Changes the caller name shown for call [id] after it was raised: the
+     * self-managed Telecom Connection's caller display name, the incoming /
+     * ongoing notification, and the full-screen incoming screen (through its
+     * [CallerDisplayNames] listener). The name is kept in memory only, never
+     * in the stored active-call list, and dropped when the call ends.
+     */
+    fun updateCallerName(id: String, name: String) {
+        if (id.isEmpty() || name.isEmpty()) return
+        CallerDisplayNames.set(id, name)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            CallkitConnection.find(id)?.setCallerDisplayName(
+                name,
+                android.telecom.TelecomManager.PRESENTATION_ALLOWED,
+            )
+        }
+        callkitNotificationManager?.refreshCallerName(id)
+    }
+
+    private fun forgetCallerName(id: String) {
+        if (id.isEmpty()) return
+        CallerDisplayNames.remove(id)
+        callkitNotificationManager?.forgetCall(id)
+    }
+
     public fun endAllCalls() {
+        CallerDisplayNames.clear()
+        callkitNotificationManager?.forgetAllCalls()
         val calls = getDataActiveCalls(context)
         calls.forEach {
             context?.sendBroadcast(
@@ -305,6 +332,13 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
                     reply.success(true)
                 }
 
+                "updateCallerName" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val name = call.argument<String>("nameCaller") ?: ""
+                    updateCallerName(id, name)
+                    reply.success(true)
+                }
+
                 "muteCall" -> {
                     val map = buildMap {
                         val args = call.arguments
@@ -336,6 +370,8 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
                 "endCall" -> {
                     val calls = getDataActiveCalls(context)
                     val data = Data(call.arguments() ?: HashMap())
+                    // Drop the name even when no stored call matches the id.
+                    forgetCallerName(data.id)
                     val currentCall = calls.firstOrNull { it.id == data.id }
                     if (currentCall != null && context != null) {
                         if(currentCall.isAccepted) {
@@ -373,6 +409,8 @@ class FlutterCallkitIncomingPlugin : FlutterPlugin, MethodCallHandler, ActivityA
                 }
 
                 "endAllCalls" -> {
+                    CallerDisplayNames.clear()
+                    callkitNotificationManager?.forgetAllCalls()
                     val calls = getDataActiveCalls(context)
                     calls.forEach {
                         if (it.isAccepted) {

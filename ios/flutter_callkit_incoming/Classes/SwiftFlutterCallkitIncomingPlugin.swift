@@ -142,6 +142,16 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
             }
             result(true)
             break
+        case "updateCallerName":
+            guard let args = call.arguments as? [String: Any],
+                  let callId = args["id"] as? String,
+                  let name = args["nameCaller"] as? String else {
+                result(true)
+                return
+            }
+            self.updateCallerName(callId, name: name)
+            result(true)
+            break
         case "muteCall":
             guard let args = call.arguments as? [String: Any] ,
                   let callId = args["id"] as? String,
@@ -368,6 +378,22 @@ public class SwiftFlutterCallkitIncomingPlugin: NSObject, FlutterPlugin, CXProvi
         self.callManager.startCall(data)
     }
     
+    /// Changes the caller name CallKit shows for a call this provider holds
+    /// (incoming or outgoing, ringing or ongoing). Only localizedCallerName is
+    /// set: CXCallUpdate leaves every property it is not given unchanged, so
+    /// the handle stays the one reported with the call. Ids that are not
+    /// UUIDs, and calls the provider does not hold, are ignored.
+    @objc public func updateCallerName(_ callId: String, name: String) {
+        guard !name.isEmpty,
+              let uuid = UUID(uuidString: callId),
+              self.callManager.callWithUUID(uuid: uuid) != nil else {
+            return
+        }
+        let update = CXCallUpdate()
+        update.localizedCallerName = name
+        self.sharedProvider?.reportCall(with: uuid, updated: update)
+    }
+
     @objc public func muteCall(_ callId: String, isMuted: Bool) {
         guard let callId = UUID(uuidString: callId),
               let call = self.callManager.callWithUUID(uuid: callId) else {
